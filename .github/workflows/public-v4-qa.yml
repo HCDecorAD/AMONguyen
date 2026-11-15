@@ -16,8 +16,8 @@ jobs:
       - name: Public V4 release gate
         shell: cmd
         run: tools\amo-release-v4.bat
-      - name: Upload public package
-        if: success()
+      - name: Upload public package on manual request
+        if: success() && github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: AMO-Public-V4
@@ -26,4 +26,4 @@ jobs:
             AMO-Nguyen-Public-V4.zip
             AMO-Nguyen-Public-V4.sha256.txt
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
