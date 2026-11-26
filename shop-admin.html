@@ -100,6 +100,20 @@ body.menu-open .side{display:block!important;position:fixed;inset:0;z-index:35;o
 .panel .actions.w label{flex:0 0 auto;white-space:nowrap}
 .panel .actions.w>span{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;scrollbar-width:none;max-width:100%}
 }
+
+.order-items{display:grid;gap:10px;margin:12px 0 16px}
+.order-item{display:grid;grid-template-columns:68px minmax(0,1fr);gap:12px;align-items:center;padding:9px;background:#101721;border:1px solid #2b3746;border-radius:10px}
+.oi-thumb{display:grid;place-items:center;width:68px;height:68px;overflow:hidden;border:1px solid #354253;border-radius:7px;background:#202b37;text-decoration:none}
+.oi-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.oi-missing{display:grid;place-items:center;font-size:10px;text-align:center;padding:5px;color:#9caebe}
+.oi-missing[hidden]{display:none!important}
+.oi-info{min-width:0;display:flex;flex-direction:column;gap:5px}
+.oi-title{font-weight:650;color:#d9e8ff;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
+a.oi-title:hover{color:#80b7ff;text-decoration:underline}
+.oi-meta{color:#aebccd;font-size:12px;line-height:1.5}
+.oi-visit{color:#7fb0ff;font-size:12px;text-decoration:none}
+.oi-visit:hover{text-decoration:underline}
+.box:has(.order-items){width:min(650px,92vw)}
 </style></head><body><div id="root"></div><div class="modal" id="modal"><div class="box" id="box"></div></div><script>var __v=Date.now();["js/hc-blocks.js","js/site-editor.js"].forEach(function(u){document.write("<scr"+"ipt src=\""+u+"?v="+__v+"\"></scr"+"ipt>")})</script><script>
 const API="https://hc-shop-engine.huycuongonline.workers.dev";
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};let STORE=sessionStorage.HC_STORE||LS.get("HC_STORE")||"",TOKEN=sessionStorage.HC_SHOP_TOKEN||LS.get("HC_SHOP_TOKEN")||"",ME=null;
@@ -300,7 +314,21 @@ async function videoCheck(id,n){
   }catch(e){}
   videoCheck(id,n+1);
 }
-async function orderDetail(id){act(async()=>{const d=await api("/api/orders/"+id);openBox('<h3>Đơn '+esc(d.order_no)+'</h3><p><b>'+esc(d.customer_name)+'</b> · '+esc(d.customer_phone)+'</p><p>'+esc(d.shipping_address)+'</p><p>'+d.items.map(x=>esc(x.name)+' · '+esc(x.sku)+' × '+x.qty+' = '+money(x.line_total)).join("<br>")+'</p><dl style="margin:10px 0"><div style="display:flex;justify-content:space-between"><dt>Tạm tính</dt><dd>'+money(d.subtotal)+'</dd></div><div style="display:flex;justify-content:space-between"><dt>Giảm giá'+(d.discount_label?' ('+esc(d.discount_label)+')':'')+'</dt><dd>- '+money(d.discount||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt>Phí vận chuyển</dt><dd>'+money(d.shipping_fee||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt><b>Tổng</b></dt><dd><b>'+money(d.total)+'</b></dd></div><div style="display:flex;justify-content:space-between"><dt>Đã thanh toán trước</dt><dd>'+money(d.deposit_paid||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt><b>Còn phải thu</b></dt><dd><b>'+money(d.total-(d.deposit_paid||0))+'</b></dd></div></dl><p class="muted sm">Hình thức: '+esc({bank:"Chuyển khoản / QR",deposit:"Chuyển khoản / QR",card:"Thẻ Visa/Mastercard (shop gửi link)",cod:"Thanh toán khi nhận hàng"}[d.payment_method]||"Thanh toán khi nhận hàng")+(d.note?' · Ghi chú: '+esc(d.note):'')+'</p><p><label>Đã thanh toán trước (đ)<input id="depIn" type="number" min="0" max="'+d.total+'" value="'+(d.deposit_paid||0)+'"></label> <button onclick="saveDeposit(\''+id+'\')">Lưu tiền cọc</button></p><button onclick="closeBox()">Đóng</button>')})}
+function orderItemMediaUrl(v){try{if(!v)return "";const u=new URL(String(v),location.href);return (u.protocol==="https:"||u.protocol==="http:")?u.href:""}catch(e){return ""}}
+function orderItemsMedia(items){
+  return '<div class="order-items">'+(Array.isArray(items)?items:[]).map(x=>{
+    const key=String(x.product_slug||x.product_id||"").trim();
+    const href=key?"product.html?p="+encodeURIComponent(key):"";
+    const img=orderItemMediaUrl(x.product_image);
+    const photo=img?'<img loading="lazy" src="'+esc(img)+'" alt="'+esc(x.name||"Sản phẩm")+'" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span class="oi-missing" hidden>Chưa có ảnh</span>':'<span class="oi-missing">Chưa có ảnh</span>';
+    const astart=href?'<a class="oi-thumb" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" title="Mở sản phẩm">':'<div class="oi-thumb">';
+    const aend=href?'</a>':'</div>';
+    const title=href?'<a class="oi-title" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+esc(x.name||"Sản phẩm")+'</a>':'<span class="oi-title">'+esc(x.name||"Sản phẩm")+'</span>';
+    return '<div class="order-item">'+astart+photo+aend+'<div class="oi-info">'+title+'<div class="oi-meta">Mã: '+esc(x.sku||"—")+' · SL: '+esc(x.qty||0)+' · Thành tiền: '+money(x.line_total)+'</div>'+(href?'<a class="oi-visit" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">Xem sản phẩm ↗</a>':'<span class="oi-meta">Sản phẩm không còn đường dẫn</span>')+'</div></div>';
+  }).join("")+'</div>';
+}
+
+async function orderDetail(id){act(async()=>{const d=await api("/api/orders/"+id);openBox('<h3>Đơn '+esc(d.order_no)+'</h3><p><b>'+esc(d.customer_name)+'</b> · '+esc(d.customer_phone)+'</p><p>'+esc(d.shipping_address)+'</p><p>'+orderItemsMedia(d.items)+'</p><dl style="margin:10px 0"><div style="display:flex;justify-content:space-between"><dt>Tạm tính</dt><dd>'+money(d.subtotal)+'</dd></div><div style="display:flex;justify-content:space-between"><dt>Giảm giá'+(d.discount_label?' ('+esc(d.discount_label)+')':'')+'</dt><dd>- '+money(d.discount||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt>Phí vận chuyển</dt><dd>'+money(d.shipping_fee||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt><b>Tổng</b></dt><dd><b>'+money(d.total)+'</b></dd></div><div style="display:flex;justify-content:space-between"><dt>Đã thanh toán trước</dt><dd>'+money(d.deposit_paid||0)+'</dd></div><div style="display:flex;justify-content:space-between"><dt><b>Còn phải thu</b></dt><dd><b>'+money(d.total-(d.deposit_paid||0))+'</b></dd></div></dl><p class="muted sm">Hình thức: '+esc({bank:"Chuyển khoản / QR",deposit:"Chuyển khoản / QR",card:"Thẻ Visa/Mastercard (shop gửi link)",cod:"Thanh toán khi nhận hàng"}[d.payment_method]||"Thanh toán khi nhận hàng")+(d.note?' · Ghi chú: '+esc(d.note):'')+'</p><p><label>Đã thanh toán trước (đ)<input id="depIn" type="number" min="0" max="'+d.total+'" value="'+(d.deposit_paid||0)+'"></label> <button onclick="saveDeposit(\''+id+'\')">Lưu tiền cọc</button></p><button onclick="closeBox()">Đóng</button>')})}
 async function saveDeposit(id){act(async()=>{const v=Number(document.getElementById("depIn").value||0);await api("/api/orders/"+id+"/payment",{method:"POST",body:JSON.stringify({deposit_paid:v})});closeBox();orderDetail(id)})}
 function orderStatus(id,st){const map={new:["confirmed","cancelled"],confirmed:["packing","cancelled"],packing:["shipping","cancelled"],shipping:["completed","returned"],completed:["returned"]},a=map[st]||[];if(!a.length)return alert("Không còn chuyển trạng thái");const n=prompt("Trạng thái mới: "+a.join(" / "),a[0]);if(n&&a.includes(n))act(async()=>{await api("/api/orders/"+id+"/status",{method:"POST",body:JSON.stringify({status:n})});view("orders")})}
 
