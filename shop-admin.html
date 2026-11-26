@@ -114,6 +114,31 @@ a.oi-title:hover{color:#80b7ff;text-decoration:underline}
 .oi-visit{color:#7fb0ff;font-size:12px;text-decoration:none}
 .oi-visit:hover{text-decoration:underline}
 .box:has(.order-items){width:min(650px,92vw)}
+
+/* Customer detail: tables fit the modal without horizontal scroll. */
+.box:has(.cust-detail-view){width:min(760px,96vw);max-width:96vw}
+.cust-detail-view{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.cust-detail-view .cust-detail-table{max-width:100%;width:100%;overflow-x:hidden}
+.cust-detail-view .cust-detail-table table{width:100%;max-width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:clamp(11px,1.1vw,13px)}
+.cust-detail-view .cust-detail-table th,.cust-detail-view .cust-detail-table td{padding:9px 7px;white-space:normal;overflow-wrap:anywhere;word-break:normal;vertical-align:top;line-height:1.45}
+.cust-detail-view .cust-detail-table th{font-size:12px;color:#aebbd0;font-weight:600}
+.cust-detail-view .cust-detail-table--orders th:nth-child(1){width:29%}
+.cust-detail-view .cust-detail-table--orders th:nth-child(2){width:23%}
+.cust-detail-view .cust-detail-table--orders th:nth-child(3){width:22%}
+.cust-detail-view .cust-detail-table--orders th:nth-child(4){width:26%}
+.cust-detail-view .cust-detail-table--events th:nth-child(1){width:27%}
+.cust-detail-view .cust-detail-table--events th:nth-child(2){width:43%}
+.cust-detail-view .cust-detail-table--events th:nth-child(3){width:30%}
+.cust-detail-view .cust-detail-events{max-height:190px;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable}
+@media(max-width:560px){
+ .box:has(.cust-detail-view){width:100vw;max-width:100vw}
+ .cust-detail-view .cust-detail-table table,.cust-detail-view .cust-detail-table tbody,.cust-detail-view .cust-detail-table tr{display:block;width:100%;min-width:0}
+ .cust-detail-view .cust-detail-table thead{display:none}
+ .cust-detail-view .cust-detail-table tr{padding:7px 9px;margin:8px 0;border:1px solid #2a3846;border-radius:9px;background:#111922}
+ .cust-detail-view .cust-detail-table td{display:grid;grid-template-columns:minmax(74px,32%) minmax(0,1fr);gap:8px;padding:5px 3px;border-bottom:1px solid #25313e;font-size:12px}
+ .cust-detail-view .cust-detail-table td:last-child{border:0}
+ .cust-detail-view .cust-detail-table td::before{content:attr(data-label);color:#aebbd0;font-weight:600}
+}
 </style></head><body><div id="root"></div><div class="modal" id="modal"><div class="box" id="box"></div></div><script>var __v=Date.now();["js/hc-blocks.js","js/site-editor.js"].forEach(function(u){document.write("<scr"+"ipt src=\""+u+"?v="+__v+"\"></scr"+"ipt>")})</script><script>
 const API="https://hc-shop-engine.huycuongonline.workers.dev";
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};let STORE=sessionStorage.HC_STORE||LS.get("HC_STORE")||"",TOKEN=sessionStorage.HC_SHOP_TOKEN||LS.get("HC_SHOP_TOKEN")||"",ME=null;
@@ -482,11 +507,16 @@ function custRows(rows){if(!rows.length)return '<div class="cust-empty">Chưa c�
 
 function custReset(id){act(async()=>{const d=await api("/api/v1/customers/"+id+"/reset-link",{method:"POST"});const u=location.origin+"/account.html?reset="+encodeURIComponent(d.token);openBox('<h3>Link đặt lại mật khẩu</h3><p class="muted sm">Gửi link này cho khách qua Zalo/SMS. Hiệu lực '+d.expires_hours+' giờ, dùng được 1 lần. Không gửi công khai.</p><div class="keybox" id="rsl">'+esc(u)+'</div><p><button onclick="navigator.clipboard.writeText(document.getElementById(\'rsl\').textContent).then(()=>{this.textContent=\'Đã sao chép\'})">Sao chép link</button> <button onclick="closeBox();custView()">Đóng</button></p>')})}
 function custExport(){const rows=window.CUST||[];const h=["Tên","Hạng","Đã chi","Đơn","Lượt ghé","Email","SĐT","Địa chỉ","Nguồn","Trạng thái"];const csv="﻿"+[h.map(csvCell).join(",")].concat(rows.map(r=>[r.name,r.tier,r.spent,r.orders,r.visits,r.email,r.phone,r.address,r.source,r.status].map(csvCell).join(","))).join("\r\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="khach-hang.csv";a.click()}
+function custDetailTable(rows,cols,kind){
+ const classes="cust-detail-table cust-detail-table--"+(kind==="events"?"events":"orders");
+ const rr=Array.isArray(rows)?rows:[];
+ return '<div class="'+classes+'"><table><thead><tr>'+cols.map(col=>'<th scope="col">'+esc(col[0])+'</th>').join("")+'</tr></thead><tbody>'+rr.map(row=>'<tr>'+cols.map(col=>'<td data-label="'+esc(col[0])+'">'+esc(col[1](row))+'</td>').join("")+'</tr>').join("")+'</tbody></table>'+(rr.length?'':'<p class="muted sm">Chưa có dữ liệu</p>')+'</div>';
+}
 function custDetail(cid){act(async()=>{const d=await api("/api/v1/customers/"+cid),c=d.customer,tiers=(await api("/api/v1/tiers")).items||[];
- openBox('<h3>'+esc(c.name)+' · '+esc(d.tier.name)+'</h3><p class="muted sm">'+esc(c.email||"—")+' · '+esc(c.phone||"—")+' · '+esc(c.address||"—")+'<br>Tạo: '+esc((c.created_at||"").slice(0,16))+' · Đồng ý lưu thông tin: '+esc((c.consent_at||"—").slice(0,16))+(c.google?' · Google':'')+'</p><p>Đã chi (đơn hoàn tất): <b>'+money(d.spent)+'</b> · '+d.completed_orders+' đơn</p>'
- +'<h4>Đơn hàng</h4>'+table(d.orders,[["Mã",r=>r.order_no],["Trạng thái",r=>r.status],["Giảm",r=>r.discount?money(r.discount)+" ("+(r.discount_label||"")+")":"—"],["Tổng",r=>money(r.total)]])
- +'<h4>Hoạt động gần đây</h4><div style="max-height:160px;overflow:auto">'+table(d.events,[["Loại",r=>r.type],["Chi tiết",r=>r.ref||""],["Lúc",r=>(r.created_at||"").slice(0,16)]])+'</div>'
- +(canMgr()?'<h4>Quản lý</h4><label>Ghi chú nội bộ</label><input id="cn" value="'+esc(c.note||"")+'"><label>Gán hạng thủ công</label><select id="ct"><option value="">Tự động theo chi tiêu</option>'+tiers.map(t=>'<option value="'+esc(t.code)+'" '+(c.tier_override===t.code?"selected":"")+'>'+esc(t.name)+' (-'+t.percent+'%)</option>').join("")+'</select><button onclick="closeBox()">Đóng</button> <button class="primary" onclick="custSave(\''+cid+'\')">Lưu</button> <button onclick="custBlock(\''+cid+'\',\''+(c.status==="blocked"?"active":"blocked")+'\')">'+(c.status==="blocked"?"Mở khóa":"Khóa tài khoản")+'</button>':'<button onclick="closeBox()">Đóng</button>'))})}
+ openBox('<div class="cust-detail-view"><h3>'+esc(c.name)+' · '+esc(d.tier.name)+'</h3><p class="muted sm">'+esc(c.email||"—")+' · '+esc(c.phone||"—")+' · '+esc(c.address||"—")+'<br>Tạo: '+esc((c.created_at||"").slice(0,16))+' · Đồng ý lưu thông tin: '+esc((c.consent_at||"—").slice(0,16))+(c.google?' · Google':'')+'</p><p>Đã chi (đơn hoàn tất): <b>'+money(d.spent)+'</b> · '+d.completed_orders+' đơn</p>'
+ +'<h4>Đơn hàng</h4>'+custDetailTable(d.orders,[["Mã",r=>r.order_no],["Trạng thái",r=>r.status],["Giảm",r=>r.discount?money(r.discount)+" ("+(r.discount_label||"")+")":"—"],["Tổng",r=>money(r.total)]],"orders")
+ +'<h4>Hoạt động gần đây</h4><div class="cust-detail-events">'+custDetailTable(d.events,[["Loại",r=>r.type],["Chi tiết",r=>r.ref||""],["Lúc",r=>(r.created_at||"").slice(0,16)]],"events")+'</div>'
+ +(canMgr()?'<h4>Quản lý</h4><label>Ghi chú nội bộ</label><input id="cn" value="'+esc(c.note||"")+'"><label>Gán hạng thủ công</label><select id="ct"><option value="">Tự động theo chi tiêu</option>'+tiers.map(t=>'<option value="'+esc(t.code)+'" '+(c.tier_override===t.code?"selected":"")+'>'+esc(t.name)+' (-'+t.percent+'%)</option>').join("")+'</select><button onclick="closeBox()">Đóng</button> <button class="primary" onclick="custSave(\''+cid+'\')">Lưu</button> <button onclick="custBlock(\''+cid+'\',\''+(c.status==="blocked"?"active":"blocked")+'\')">'+(c.status==="blocked"?"Mở khóa":"Khóa tài khoản")+'</button>':'<button onclick="closeBox()">Đóng</button>')+'</div>')})}
 function custSave(cid){act(async()=>{await api("/api/v1/customers/"+cid,{method:"PATCH",body:JSON.stringify({note:cn.value,tier_override:ct.value})});closeBox();custView()})}
 function custBlock(cid,st){if(confirm(st==="blocked"?"Khóa tài khoản này? Khách sẽ bị đăng xuất.":"Mở khóa tài khoản?"))act(async()=>{await api("/api/v1/customers/"+cid,{method:"PATCH",body:JSON.stringify({status:st})});closeBox();custView()})}
 async function promoView(){setnav("promotions","Khuyến mãi");act(async()=>{const [pr,tr]=await Promise.all([api("/api/v1/promotions"),api("/api/v1/tiers")]);const scopeName={coupon:"Mã giảm giá",order:"Cả đơn (tự động)",product:"Sản phẩm",category:"Danh mục"};
