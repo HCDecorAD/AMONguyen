@@ -15,6 +15,10 @@ head_sampling_rate = 0.1
 name = "ACCESS"
 class_name = "AccessState"
 
+[[services]]
+binding = "SHOP_ENGINE"
+service = "hc-shop-engine"
+
 [[migrations]]
 tag = "live-access-v1"
 new_sqlite_classes = ["AccessState"]
