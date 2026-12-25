@@ -16,8 +16,10 @@ const storage=new Store(), state=new AccessState({storage});
 const env={ACCESS:{idFromName:x=>x,get:()=>({fetch:(url,init)=>state.fetch(new Request(url,init))})},ASSETS:{fetch:req=>new Response("ASSET:"+new URL(req.url).pathname)}};
 globalThis.fetch=async (url,opt)=>{
   assert.equal(url,"https://hc-shop-engine.huycuongonline.workers.dev/api/auth/me");
-  const role=opt.headers.authorization.split(" ")[1];
-  return new Response(JSON.stringify({kind:"member",role,store:{id:role==="wrongstore"?"other":"store_amo"}}),{status:200});
+  const token=opt.headers.authorization.split(" ")[1];
+  const role=["amo-manager","other-manager","wrong-store-amo"].includes(token)?"manager":token;
+  const email=["amo-manager","wrong-store-amo"].includes(token)?"user:amo":"user:other";
+  return new Response(JSON.stringify({kind:"member",role,email,store:{id:["wrongstore","wrong-store-amo"].includes(token)?"other":"store_amo"}}),{status:200});
 };
 const origin="https://amonguyen.com";
 const req=(path,method="GET",body,headers={})=>app.fetch(new Request(origin+path,{method,headers:{accept:"text/html",origin,"cf-connecting-ip":"test-ip",...headers},...(body!==undefined?{body}:{})}),env);
@@ -27,6 +29,12 @@ const password="Strong-Access123!";
 assert.equal(await (await req("/")).text(),"ASSET:/index.html");
 assert.equal((await req("/_hc_access/admin")).status,403);
 assert.equal((await admin("GET",undefined,"staff")).status,403);
+assert.equal((await admin("GET",undefined,"amo-manager")).status,200);
+assert.equal((await admin("GET",undefined,"other-manager")).status,403);
+assert.equal((await admin("GET",undefined,"wrong-store-amo")).status,403);
+assert.equal((await admin("PATCH",{enabled:false},"amo-manager")).status,200);
+assert.equal((await admin("PATCH",{enabled:false},"other-manager")).status,403);
+
 assert.equal((await admin("GET",undefined,"wrongstore")).status,403);
 assert.deepEqual(await (await admin()).json(),{enabled:false,configured:false});
 assert.equal((await admin("PATCH",{enabled:true})).status,400);
