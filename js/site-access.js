@@ -50,7 +50,7 @@ html.amo-access-gated body>:not(#amo-access-screen){visibility:hidden!important;
     panel.setAttribute("role","dialog");
     panel.setAttribute("aria-modal","true");
     panel.setAttribute("aria-label","Mật khẩu truy cập AMO Nguyễn");
-    panel.innerHTML = '<div class="amo-gate-card"><h1>AMO NGUYỄN</h1><p id="amo-gate-intro">Đang kiểm tra quyền truy cập…</p><form id="amo-gate-form" hidden><label for="amo-gate-pw">Mật khẩu truy cập</label><input id="amo-gate-pw" name="password" type="password" autocomplete="current-password" maxlength="128" required><button id="amo-gate-submit" type="submit">TRUY CẬP WEBSITE</button></form><p id="amo-gate-message" class="amo-gate-msg" role="status" aria-live="polite"></p><button type="button" id="amo-gate-retry" hidden>Thử lại</button><p><a href="/shop-admin.html">Quản trị cửa hàng</a></p></div>';
+    panel.innerHTML = '<div class="amo-gate-card"><h1>AMO NGUYỄN</h1><p id="amo-gate-intro">Đang kiểm tra quyền truy cập…</p><form id="amo-gate-form" hidden><label for="amo-gate-pw">Mật khẩu truy cập</label><input id="amo-gate-pw" name="password" type="password" autocomplete="current-password" maxlength="128" required><button id="amo-gate-submit" type="submit">TRUY CẬP WEBSITE</button></form><p id="amo-gate-message" class="amo-gate-msg" role="status" aria-live="polite"></p><button type="button" id="amo-gate-retry" hidden>Thử lại</button></div>';
     document.body.append(panel);
     const form = panel.querySelector("form"), pw = panel.querySelector("input"), submit = panel.querySelector("#amo-gate-submit");
     panel.querySelector("#amo-gate-retry").onclick = check;
