@@ -39,7 +39,7 @@ async function owner(req, fetcher=fetch) {
     const r=await fetcher(ENGINE+"/api/auth/me",{headers:{authorization:auth,"x-store-id":STORE},redirect:"error"});
     if(!r.ok)return false;
     const m=await r.json();
-    return m.kind==="super"|| ((m.kind==="member")&&m.role==="owner"&&m.store?.id===STORE);
+    return m.kind==="super"||(m.kind==="member"&&m.store?.id===STORE&&(m.role==="owner"||(m.role==="manager"&&String(m.email||"").toLowerCase()==="user:amo")));
   }catch{return false}
 }
 function sameOrigin(req) {return req.headers.get("origin")===new URL(req.url).origin}
@@ -63,7 +63,7 @@ export default {
     const s=stub(env);
     if(p==="/_hc_access/admin"){
       if(!["GET","PATCH"].includes(req.method))return error("Phương thức không hỗ trợ.",405);
-      if(!await owner(req))return error("Chỉ Chủ shop được thực hiện.",403);
+      if(!await owner(req))return error("Chỉ Chủ shop hoặc tài khoản AMO được cấp quyền.",403);
       if(req.method==="GET")return json(await call(s,"/state",{}));
       if(!sameOrigin(req))return error("Nguồn yêu cầu không hợp lệ.",403);
       try{const data=await smallJson(req); if(typeof data.enabled!=="boolean")return error("Thiếu trạng thái."); if(data.password!==undefined&&!goodPassword(data.password))return error("Mật khẩu phải từ 12–128 ký tự.");
