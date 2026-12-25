@@ -9,10 +9,10 @@
     if(!r.ok||!d||typeof d.enabled!=="boolean"||typeof d.configured!=="boolean")throw Error(d?.error||"Máy chủ khóa truy cập chưa được kết nối.");
     return d;
   }
-  const permitted=()=>typeof canOwn==="function"&&canOwn()&&STORE==="store_amo";
+  const permitted=()=>typeof canSiteAccess==="function"&&canSiteAccess()&&STORE==="store_amo";
   async function siteAccessView(){
     setnav("site_access","Bảo mật truy cập");
-    if(!permitted()){content.innerHTML='<div class="panel warn">Chỉ Chủ shop AMO được thay đổi bảo mật website.</div>';return}
+    if(!permitted()){content.innerHTML='<div class="panel warn">Chỉ Chủ shop hoặc tài khoản AMO được cấp quyền mới được thay đổi bảo mật website.</div>';return}
     content.innerHTML='<div class="panel" id="saPanel" style="max-width:650px"><h3>Khóa truy cập website</h3><p class="muted">Đang kiểm tra trạng thái máy chủ…</p></div>';
     const panel=get("saPanel");
     let state;
