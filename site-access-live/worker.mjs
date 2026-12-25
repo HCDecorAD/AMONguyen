@@ -37,15 +37,16 @@ async function call(env,path,data){
 function cors(r,origin){
   const h=new Headers(r.headers);h.set("Access-Control-Allow-Origin",origin);h.set("Vary","Origin");return new Response(r.body,{status:r.status,headers:h})
 }
-async function owner(req, fetcher=fetch) {
+async function owner(req,env) {
   const auth=req.headers.get("authorization")||"";
   if(!/^Bearer \S+$/.test(auth))return false;
-  try{
-    const r=await fetcher(ENGINE+"/api/auth/me",{headers:{authorization:auth,"x-store-id":STORE},redirect:"error"});
-    if(!r.ok)return false;
-    const m=await r.json();
-    return m.kind==="super"||(m.kind==="member"&&m.store?.id===STORE&&(m.role==="owner"||(m.role==="manager"&&String(m.email||"").toLowerCase()==="user:amo")));
-  }catch{return false}
+  // Same-account workers.dev public fetch can fail with Cloudflare 1042.
+  // Use an internal service binding; still validate the real bearer at Shop Engine.
+  const r=await env.SHOP_ENGINE.fetch(new Request(ENGINE+"/api/auth/me",{headers:{authorization:auth,"x-store-id":STORE},redirect:"error"}));
+  if(r.status===401||r.status===403)return false;
+  if(!r.ok)throw new Error("Shop Engine unavailable");
+  const m=await r.json();
+  return m.kind==="super"||(m.kind==="member"&&m.store?.id===STORE&&(m.role==="owner"||(m.role==="manager"&&String(m.email||"").toLowerCase()==="user:amo")));
 }
 export default {async fetch(req,env){
   const origin=req.headers.get("origin")||"", path=new URL(req.url).pathname;
@@ -61,7 +62,7 @@ export default {async fetch(req,env){
   try{
     let r;
     if(path==="/_hc_access/admin"){
-      if(!await owner(req))return cors(error("Chỉ Chủ shop hoặc tài khoản AMO được cấp quyền.",403),origin);
+      if(!await owner(req,env))return cors(error("Chỉ Chủ shop hoặc tài khoản AMO được cấp quyền.",403),origin);
       if(req.method==="GET")r=await call(env,"/state",{});
       else{
         const d=await smallJson(req);

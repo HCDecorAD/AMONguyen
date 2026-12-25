@@ -9,12 +9,17 @@ class Store {
   async list({prefix}){return new Map([...this.m].filter(([k])=>k.startsWith(prefix)))}
 }
 const storage=new Store(), state=new AccessState({storage});
-const env={ACCESS:{idFromName:x=>x,get:()=>({fetch:(url,init)=>state.fetch(new Request(url,init))})}};
-globalThis.fetch=async (url,opt)=>{
-  assert.equal(url,"https://hc-shop-engine.huycuongonline.workers.dev/api/auth/me");
-  const tok=opt.headers.authorization.split(" ")[1];
-  return Response.json({kind:"member",role:tok==="owner"?"owner":"manager",email:tok==="amo"?"user:amo":"user:other",store:{id:tok==="wrongstore"?"other":"store_amo"}});
-};
+const env={ACCESS:{idFromName:x=>x,get:()=>({fetch:(url,init)=>state.fetch(new Request(url,init))})},
+  SHOP_ENGINE:{fetch:async req=>{
+    assert.equal(req.url,"https://hc-shop-engine.huycuongonline.workers.dev/api/auth/me");
+    assert.equal(req.headers.get("x-store-id"),"store_amo");
+    const tok=req.headers.get("authorization").split(" ")[1];
+    if(tok==="invalid")return Response.json({error:"unauthorized"},{status:401});
+    if(tok==="outage")return Response.json({error:"unavailable"},{status:503});
+    if(tok==="super")return Response.json({kind:"super",role:"super",store:{id:"store_amo"}});
+    return Response.json({kind:"member",role:tok==="owner"?"owner":"manager",email:tok==="amo"||tok==="wrongstore"?"user:amo":"user:other",store:{id:tok==="wrongstore"?"other":"store_amo"}});
+  }}};
+globalThis.fetch=()=>{throw new Error("Public Worker-to-Worker fetch is not allowed")};
 const origin="https://amonguyen.com", pw="Test-Only-Password-123!", newPw="Test-Only-Password-456!";
 const req=(path,method="POST",data,headers={})=>app.fetch(new Request("https://amo-site-access.huycuongonline.workers.dev/_hc_access/"+path,{method,headers:{origin,"content-type":"application/json","cf-connecting-ip":"test-ip",...headers},...(data!==undefined?{body:JSON.stringify(data)}:{})}),env);
 const admin=(method="GET",data,tok="amo")=>req("admin",method,data,{authorization:"Bearer "+tok});
@@ -24,6 +29,10 @@ assert.deepEqual(await (await check()).json(),{allowed:true});
 assert.equal((await req("admin","GET")).status,403);
 assert.equal((await admin("GET",undefined,"other")).status,403);
 assert.equal((await admin("GET",undefined,"wrongstore")).status,403);
+assert.equal((await admin("GET",undefined,"invalid")).status,403);
+assert.equal((await admin("GET",undefined,"outage")).status,503);
+assert.equal((await admin("GET",undefined,"owner")).status,200);
+assert.equal((await admin("GET",undefined,"super")).status,200);
 assert.deepEqual(await (await admin()).json(),{enabled:false,configured:false,sessionHours:12});
 assert.equal((await admin("PATCH",{enabled:true,sessionHours:12})).status,400);
 assert.deepEqual(await (await admin("PATCH",{enabled:true,sessionHours:4,password:pw})).json(),{enabled:true,configured:true,sessionHours:4});
