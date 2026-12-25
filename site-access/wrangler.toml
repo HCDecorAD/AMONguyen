@@ -1,0 +1,19 @@
+name = "amo-site-access"
+main = "worker.mjs"
+compatibility_date = "2026-12-25"
+workers_dev = true
+
+[assets]
+directory = "./stage"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "404-page"
+
+[[durable_objects.bindings]]
+name = "ACCESS"
+class_name = "AccessState"
+
+[[migrations]]
+tag = "access-v1"
+new_sqlite_classes = ["AccessState"]
