@@ -235,7 +235,7 @@
               const type=r.headers.get("content-type")||"",ext=imageExt(type,url);if(!ext||(!type.startsWith("image/")&&!type.startsWith("application/octet-stream")))throw Error("Không phải ảnh");
               const data=new Uint8Array(await r.arrayBuffer());if(!data.length)throw Error("Ảnh trống");
               const name=safeName(p.name||id)+"-"+String(n).padStart(2,"0")+"."+ext, mime=type.startsWith("image/")?type.split(";")[0]:"image/"+(ext==="jpg"?"jpeg":ext);
-              return {name,data,file:new File([data],name,{type:mime}),url};
+              return {name,file:new File([data],name,{type:mime}),url};
             }finally{clearTimeout(timer)}
           }catch(e){fail.push("Ảnh "+n+": "+e.message);return null}
         }));files.push(...rows.filter(Boolean));completed+=rows.length;status.textContent="Đang chuẩn bị "+completed+"/"+p.images.length+" ảnh…";btn.textContent="Đang tải "+completed+"/"+p.images.length;
@@ -243,20 +243,11 @@
       if(!files.length)throw Error("Không tải được ảnh nào.");
       if(!box.isConnected)return;
       status.textContent=files.length+"/"+p.images.length+" ảnh gốc đã sẵn sàng. "+(fail.length?"Có "+fail.length+" ảnh lỗi. ":"")+"Không cần giải nén.";
-      const message=el("p","pm-meta","Nếu trình duyệt hỏi, cho phép tải nhiều file. Trên điện thoại, chọn Lưu/chia sẻ ảnh nếu có.");
-      const allFiles=files.map(x=>x.file);
+      const message=el("p","pm-meta","Nếu trình duyệt hỏi, cho phép tải nhiều ảnh.");
       actions.replaceChildren();
-      if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:allFiles})){
-        actions.append(button("pm-btn pm-download","Lưu / chia sẻ "+files.length+" ảnh",async()=>{
-          try{await navigator.share({files:allFiles});status.textContent="Đã chuyển ảnh sang ứng dụng chia sẻ."}catch(e){if(e.name!=="AbortError")status.textContent="Máy không chia sẻ được nhiều ảnh. Dùng Tải tất cả ảnh rời hoặc tải từng ảnh."}
-        }));
-      }
       actions.append(button("pm-btn pm-download","Tải tất cả ảnh rời ("+files.length+")",()=>{
         for(const x of files)triggerFile(x.file,x.name);
         status.textContent="Đã gửi yêu cầu tải "+files.length+" ảnh riêng lẻ. Nếu bị chặn, cho phép tải nhiều file hoặc bấm từng ảnh bên dưới.";
-      }));
-      actions.append(button("pm-btn pm-ghost","Tải ZIP (tùy chọn)",()=>{
-        const entries=files.map(x=>({name:x.name,data:x.data}));if(fail.length)entries.push({name:"BAO-CAO.txt",data:new TextEncoder().encode(fail.join("\n")+"\n")});triggerFile(zipStored(entries),safeName(p.name||id)+"-anh.zip");
       }),button("pm-btn pm-ghost","Đóng",closeBox));
       actions.after(message);
       for(const [i,x] of files.entries()){
