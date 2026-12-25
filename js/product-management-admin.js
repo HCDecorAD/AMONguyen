@@ -10,7 +10,7 @@
   const natural=(a,b)=>String(a).localeCompare(String(b),"vi",{numeric:true,sensitivity:"base"});
   function group(items,key){const m=new Map();for(const x of items||[]){const k=String(x[key]??"");if(!m.has(k))m.set(k,[]);m.get(k).push(x)}return m}
   function range(values){const a=values.map(num).filter(v=>v!==null);return a.length?{min:Math.min(...a),max:Math.max(...a)}:null}
-  function priceOf(p,v){return num(v?.sale_price)??num(v?.price)??num(p.sale_price)??num(p.price)}
+  function priceOf(p,v){return num(v?.sale_price)??num(v?.price)??num(p.sale_price)??num(p.baseProductPrice??p.price)}
   function rangeText(r){return !r?"Chưa nhập":r.min===r.max?moneyVN(r.min):moneyVN(r.min)+" – "+moneyVN(r.max)}
   function model(products,variants,levels,images,brands,categories){
     const vmap=group(variants,"product_id"),lmap=group(levels,"variant_id"),imap=group(images,"product_id");
@@ -25,7 +25,7 @@
       const imgs=(imap.get(id)||[]).filter(x=>x.url).sort((a,b)=>cnt(a.sort_order)-cnt(b.sort_order));
       if(!imgs.length&&p.image)imgs.push({url:p.image,alt:p.name||""});
       const brand=bm.get(String(p.brand_id))||p.brand||"Khác",category=cm.get(String(p.category_id))||p.category||"Chưa phân loại";
-      const row={...p,id,variants:vs,images:imgs,brand,category,cost,price,costKnown:known.length,costTotal:active.length,
+      const row={...p,id,baseProductPrice:p.price,variants:vs,images:imgs,brand,category,cost,price,costKnown:known.length,costTotal:active.length,
         sizes:unique(vs.map(v=>v.size)).sort(natural),colors:unique(vs.map(v=>v.color)).sort(natural),
         onHand:vs.reduce((n,v)=>n+v.on_hand,0),reserved:vs.reduce((n,v)=>n+v.reserved,0),
         available:active.reduce((n,v)=>n+v.available,0)};
@@ -60,13 +60,69 @@
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n};
   const get=id=>document.getElementById(id);
   let generation=0,state=null,searchTimer=null;
-  const downloads=new Set(),updates=new Set();
+  const downloads=new Set(),updates=new Set(),pricing=new Set();
   function imageURL(raw){if(!raw)return "";try{const s=String(raw).trim(),u=new URL(s,s.startsWith("/api/media/")?API:location.origin+"/");return u.protocol==="https:"?u.href:""}catch{return ""}}
   function imageNode(raw,alt,priority=false){const wrap=el("div","pm-imgwrap"),url=imageURL(raw);if(!url){wrap.append(el("div","pm-noimg","Chưa có ảnh"));return wrap}const img=el("img");img.alt=alt||"";img.loading=priority?"eager":"lazy";img.decoding="async";img.src=url;img.addEventListener("error",()=>{img.remove();wrap.append(el("div","pm-noimg","Ảnh không tải được"))},{once:true});wrap.append(img);return wrap}
   function statusText(p){return p.status==="active"?"Đang hiện":p.status==="draft"?"Nháp":"Đang ẩn"}
   function report(msg,ok=true){const node=get("pmNotice");if(!node)return;node.textContent=msg;node.className=ok?"pm-notice pm-notice-ok":"pm-notice pm-notice-error"}
   function button(cls,label,handler){const n=el("button",cls,label);n.type="button";n.addEventListener("click",handler);return n}
   function textPrice(parent,label,value,cls){const row=el("div","pm-price-line");row.append(el("span","pm-price-label",label),el("strong",cls||"",value));parent.append(row)}
+  function refreshPrices(p){
+    const active=p.variants.filter(v=>v.status!=="archived");
+    for(const v of p.variants)v.selling=priceOf(p,v);
+    const known=active.filter(v=>num(v.cost)!==null);
+    p.cost=range(known.map(v=>v.cost));p.costKnown=known.length;p.costTotal=active.length;
+    p.price=range(active.length?active.map(v=>v.selling):[priceOf(p,null)]);
+  }
+  function priceFields(p,v,host,onCancel){
+    const current=state;
+    if(!canW()||current?.byId.get(p.id)!==p)return;
+    const targets=v?[v]:p.variants.filter(x=>x.status!=="archived");
+    const same=(list)=>list.length&&list.every(x=>num(x)!==null&&num(x)===num(list[0]))?String(num(list[0])):"";
+    const initialCost=same(targets.map(x=>x.cost)),initialSale=same(targets.length?targets.map(x=>x.selling):[p.price?.min]);
+    const form=el("form","pm-price-editor"),err=el("div","pm-price-error");err.setAttribute("aria-live","polite");
+    const field=(name,initial,hint,min)=>{
+      const label=el("label","pm-price-field",name),input=el("input");input.type="number";input.inputMode="numeric";input.min=String(min);input.max="1000000000000";input.step="1";input.placeholder=hint;input.value=initial;input.setAttribute("aria-label",name);
+      label.append(input);form.append(label);return input;
+    };
+    const cost=field("Giá vốn (đ)",initialCost,targets.length?"Chưa nhập / khác nhau":"Chưa có SKU",0);
+    cost.disabled=!targets.length;
+    const selling=field("Giá bán (đ)",initialSale,"Nhập giá bán",1);
+    if(!v&&targets.length>1)form.append(el("small","pm-meta","Áp dụng "+targets.length+" SKU. Để trống ô không đổi; giá từng size có thể sửa trong Chi tiết."));
+    const row=el("div","pm-price-actions"),cancel=button("pm-btn pm-ghost","Hủy",onCancel),save=el("button","pm-btn pm-price-save","Lưu giá");save.type="submit";row.append(cancel,save);
+    form.append(err,row);host.replaceChildren(form);
+    form.addEventListener("submit",async e=>{
+      e.preventDefault();if(pricing.has(p.id)||state!==current||STORE!==current.store||!canW())return;
+      const data={product_id:p.id};if(v)data.variant_id=v.id;
+      const changed=(input,initial,min,key)=>{
+        if(input.disabled||input.value===""||input.value===initial)return;
+        const n=Number(input.value);if(!Number.isSafeInteger(n)||n<min||n>1000000000000)throw Error("Giá phải là số nguyên VND hợp lệ.");data[key]=n;
+      };
+      try{changed(cost,initialCost,0,"cost");changed(selling,initialSale,1,"selling")}catch(e){err.textContent=e.message;return}
+      if(!("cost" in data)&&!("selling" in data)){err.textContent="Chưa có thay đổi.";return}
+      pricing.add(p.id);save.disabled=true;cancel.disabled=true;cost.disabled=true;selling.disabled=true;save.textContent="Đang lưu…";err.textContent="";
+      try{
+        const r=await api("/api/products/prices",{method:"POST",body:JSON.stringify(data)});
+        if(r.ok!==true||!r.product||!Array.isArray(r.variants))throw Error("Máy chủ chưa xác nhận.");
+        // Keep the raw product fallback price separate from the displayed price range.
+        p.baseProductPrice=r.product.price;p.sale_price=r.product.sale_price;
+        for(const x of r.variants){const old=p.variants.find(y=>y.id===x.id);if(old)Object.assign(old,x)}
+        refreshPrices(p);
+        if(state===current&&window.CURV===VIEW){
+          const modalHost=get("pmDetail"),inDetail=modalHost?.contains(host);
+          render();report("Đã lưu giá "+(v?v.sku||v.id:p.name||p.id)+".");
+          if(inDetail&&modalHost?.closest(".modal")?.classList.contains("on"))details(p.id);
+        }
+      }catch(e){err.textContent="Chưa lưu: "+e.message;save.disabled=false;cancel.disabled=false;cost.disabled=!targets.length;selling.disabled=false;save.textContent="Lưu giá"}
+      finally{pricing.delete(p.id)}
+    });
+    (cost.disabled?selling:cost).focus();
+  }
+  function paintCardPrices(p,prices){
+    prices.replaceChildren();textPrice(prices,"Giá vốn",rangeText(p.cost),"pm-cost");textPrice(prices,"Giá bán",rangeText(p.price),"pm-selling");
+    if(p.costKnown>0&&p.costKnown<p.costTotal)prices.append(el("small","pm-cost-detail","Giá vốn "+p.costKnown+"/"+p.costTotal+" SKU"));
+    if(canW())prices.append(button("pm-btn pm-edit-price","Nhập / sửa giá",()=>priceFields(p,null,prices,()=>paintCardPrices(p,prices))));
+  }
   function card(p){
     const item=el("article","pm-product");item.dataset.productId=p.id;
     const media=button("pm-photo","",()=>gallery(p.id));media.setAttribute("aria-label","Xem ảnh "+(p.name||p.id));media.append(imageNode(p.images[0]?.url,p.name||p.id));
@@ -75,13 +131,12 @@
     const body=el("div","pm-card-body"),h=el("h3","pm-name",p.name||p.id);h.title=p.name||p.id;
     const info=el("div","pm-meta",p.brand+(p.sizes.length?" · Size "+p.sizes.join(", "):""));info.title=info.textContent;
     body.append(h,info);
-    const prices=el("div","pm-prices");textPrice(prices,"Giá vốn",rangeText(p.cost),"pm-cost");textPrice(prices,"Giá bán",rangeText(p.price),"pm-selling");
-    if(p.costKnown>0&&p.costKnown<p.costTotal)prices.append(el("small","pm-cost-detail","Giá vốn "+p.costKnown+"/"+p.costTotal+" SKU"));
+    const prices=el("div","pm-prices");paintCardPrices(p,prices);
     body.append(prices);
     const stock=el("div","pm-stock");for(const [k,v] of [["Tồn",p.onHand],["Giữ",p.reserved],["Có sẵn",p.available]]){const n=el("div");n.append(el("span",null,k),el("b",null,String(v)));stock.append(n)}body.append(stock);
     const actions=el("div","pm-card-actions");
     const open=button("pm-btn pm-ghost","Chi tiết",()=>details(p.id));actions.append(open);
-    const getImages=button("pm-btn pm-download",downloads.has(p.id)?"Đang tải…":"Tải ảnh ("+p.images.length+")",()=>download(p.id,getImages));getImages.disabled=!p.images.length||downloads.has(p.id);getImages.title="Tải tất cả ảnh gốc của sản phẩm thành ZIP";actions.append(getImages);
+    const getImages=button("pm-btn pm-download",downloads.has(p.id)?"Đang tải…":"Tải ảnh ("+p.images.length+")",()=>download(p.id,getImages));getImages.disabled=!p.images.length||downloads.has(p.id);getImages.title="Tải ảnh gốc hàng loạt, không cần giải nén";actions.append(getImages);
     body.append(actions);
     if(canW()){
       const toggle=button("pm-toggle "+(p.status==="active"?"pm-toggle-on":""),"",()=>toggleVisibility(p.id,toggle));
@@ -146,7 +201,7 @@
     const paint=()=>{viewport.replaceChildren(imageNode(p.images[index]?.url,p.name,true));counter.textContent=p.images.length?"Ảnh "+(index+1)+"/"+p.images.length:"Chưa có ảnh";for(const [i,b] of [...thumbs.children].entries())b.classList.toggle("pm-thumb-on",i===index)};
     for(const [i,x] of p.images.entries()){const b=button("pm-thumb","",()=>{index=i;paint()});b.setAttribute("aria-label","Xem ảnh "+(i+1));b.append(imageNode(x.url,p.name));thumbs.append(b)}
     controls.append(button("pm-btn pm-ghost","‹ Trước",()=>{if(p.images.length){index=(index+p.images.length-1)%p.images.length;paint()}}),button("pm-btn pm-ghost","Sau ›",()=>{if(p.images.length){index=(index+1)%p.images.length;paint()}}));
-    const dl=button("pm-btn pm-download","Tải tất cả ảnh ("+p.images.length+")",()=>download(id,dl));dl.disabled=!p.images.length;controls.append(dl,button("pm-btn pm-ghost","Đóng",closeBox));box.append(viewport,counter,thumbs,controls);paint();
+    const dl=button("pm-btn pm-download","Tải ảnh gốc ("+p.images.length+")",()=>download(id,dl));dl.disabled=!p.images.length;controls.append(dl,button("pm-btn pm-ghost","Đóng",closeBox));box.append(viewport,counter,thumbs,controls);paint();
   }
   function details(id){
     const p=state?.byId.get(id);if(!p)return;
@@ -154,16 +209,23 @@
     const controls=el("div","pm-gallery-controls");controls.append(button("pm-btn pm-ghost","Xem "+p.images.length+" ảnh",()=>gallery(id)),button("pm-btn pm-ghost","Đóng",closeBox));d.append(controls);
     if(!p.variants.length){d.append(el("p","muted","Sản phẩm chưa có SKU."));return}
     const list=el("div","pm-variants");
-    for(const v of p.variants){const r=el("div","pm-variant");const info=el("div");info.append(el("b",null,v.sku||v.id),el("div","pm-meta",[v.size&&("Size "+v.size),v.color,v.status==="archived"?"SKU ẩn":""].filter(Boolean).join(" · ")));const vals=el("div","pm-variant-values");textPrice(vals,"Giá vốn",num(v.cost)===null?"Chưa nhập":moneyVN(num(v.cost)),"pm-cost");textPrice(vals,"Giá bán",v.selling===null?"Chưa nhập":moneyVN(v.selling),"pm-selling");vals.append(el("small","pm-meta","Tồn "+v.on_hand+" · Giữ "+v.reserved+" · Có sẵn "+v.available));r.append(info,vals);if(canW())r.append(button("pm-btn pm-ghost","Điều chỉnh",()=>stockForm(v.id)));list.append(r)}d.append(list);
+    for(const v of p.variants){const r=el("div","pm-variant");const info=el("div");info.append(el("b",null,v.sku||v.id),el("div","pm-meta",[v.size&&("Size "+v.size),v.color,v.status==="archived"?"SKU ẩn":""].filter(Boolean).join(" · ")));const vals=el("div","pm-variant-values");textPrice(vals,"Giá vốn",num(v.cost)===null?"Chưa nhập":moneyVN(num(v.cost)),"pm-cost");textPrice(vals,"Giá bán",v.selling===null?"Chưa nhập":moneyVN(v.selling),"pm-selling");vals.append(el("small","pm-meta","Tồn "+v.on_hand+" · Giữ "+v.reserved+" · Có sẵn "+v.available));r.append(info,vals);if(canW()){const buttons=el("div","pm-sku-actions");if(v.status!=="archived")buttons.append(button("pm-btn pm-edit-price","Sửa giá",()=>priceFields(p,v,vals,()=>details(p.id))));buttons.append(button("pm-btn pm-ghost","Điều chỉnh",()=>stockForm(v.id)));r.append(buttons)}list.append(r)}d.append(list);
+  }
+  function triggerFile(blob,name){
+    const url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download=name;a.hidden=true;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
   }
   async function download(id,btn){
     const current=state,p=current?.byId.get(id);if(!p||!p.images.length||downloads.has(id))return;
-    downloads.add(id);const old=btn.textContent;btn.disabled=true;const files=[],fail=[];
+    downloads.add(id);const old=btn.textContent;btn.disabled=true;
+    openBox('<div id="pmDownloadDialog" class="pm-download-dialog"></div>');
+    const box=get("pmDownloadDialog"),title=el("h3",null,"Tải ảnh gốc · "+(p.name||id)),status=el("p","pm-meta","Đang chuẩn bị "+p.images.length+" ảnh…"),actions=el("div","pm-download-actions"),filesList=el("div","pm-file-list");
+    status.setAttribute("aria-live","polite");box.append(title,status,actions,filesList);
+    actions.append(button("pm-btn pm-ghost","Đóng",closeBox));
+    const files=[],fail=[];
     try{
       let completed=0;
-      // At most 4 simultaneous image fetches; no credentials sent to image hosts.
       for(let i=0;i<p.images.length;i+=4){
-        const results=await Promise.all(p.images.slice(i,i+4).map(async(x,k)=>{
+        const rows=await Promise.all(p.images.slice(i,i+4).map(async(x,k)=>{
           const n=i+k+1,url=imageURL(x.url);
           try{
             if(!url)throw Error("Đường dẫn không hợp lệ");
@@ -172,18 +234,36 @@
               const r=await fetch(url,{credentials:"omit",signal:ctl.signal});if(!r.ok)throw Error("HTTP "+r.status);
               const type=r.headers.get("content-type")||"",ext=imageExt(type,url);if(!ext||(!type.startsWith("image/")&&!type.startsWith("application/octet-stream")))throw Error("Không phải ảnh");
               const data=new Uint8Array(await r.arrayBuffer());if(!data.length)throw Error("Ảnh trống");
-              return {name:String(n).padStart(2,"0")+"."+ext,data};
+              const name=safeName(p.name||id)+"-"+String(n).padStart(2,"0")+"."+ext, mime=type.startsWith("image/")?type.split(";")[0]:"image/"+(ext==="jpg"?"jpeg":ext);
+              return {name,data,file:new File([data],name,{type:mime}),url};
             }finally{clearTimeout(timer)}
           }catch(e){fail.push("Ảnh "+n+": "+e.message);return null}
-        }));files.push(...results.filter(Boolean));completed+=results.length;btn.textContent="Đang tải "+completed+"/"+p.images.length; 
+        }));files.push(...rows.filter(Boolean));completed+=rows.length;status.textContent="Đang chuẩn bị "+completed+"/"+p.images.length+" ảnh…";btn.textContent="Đang tải "+completed+"/"+p.images.length;
       }
       if(!files.length)throw Error("Không tải được ảnh nào.");
-      if(fail.length)files.push({name:"BAO-CAO.txt",data:new TextEncoder().encode(fail.join("\n")+"\n")});
-      const blob=zipStored(files),url=URL.createObjectURL(blob),a=el("a");a.href=url;a.download=safeName(p.name||p.id)+"-anh.zip";document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(url);a.remove()},30000);
-      if(state===current)report("Đã tải "+(files.length-(fail.length?1:0))+"/"+p.images.length+" ảnh của "+(p.name||id)+(fail.length?". Xem BAO-CAO.txt trong ZIP.":"."),!fail.length);
-      if(fail.length)alert("Có "+fail.length+" ảnh không tải được. Xem BAO-CAO.txt trong ZIP.");
-    }catch(e){if(state===current)report("Không tải được ảnh: "+e.message,false);alert("Không tải được ảnh: "+e.message)}
-    finally{downloads.delete(id);btn.disabled=false;btn.textContent=old;const currentBtn=[...(get("pmGrid")?.querySelectorAll(".pm-product")||[])].find(x=>x.dataset.productId===id)?.querySelector(".pm-download");if(currentBtn){currentBtn.disabled=false;currentBtn.textContent="Tải ảnh ("+p.images.length+")"}}
+      if(!box.isConnected)return;
+      status.textContent=files.length+"/"+p.images.length+" ảnh gốc đã sẵn sàng. "+(fail.length?"Có "+fail.length+" ảnh lỗi. ":"")+"Không cần giải nén.";
+      const message=el("p","pm-meta","Nếu trình duyệt hỏi, cho phép tải nhiều file. Trên điện thoại, chọn Lưu/chia sẻ ảnh nếu có.");
+      const allFiles=files.map(x=>x.file);
+      actions.replaceChildren();
+      if(typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:allFiles})){
+        actions.append(button("pm-btn pm-download","Lưu / chia sẻ "+files.length+" ảnh",async()=>{
+          try{await navigator.share({files:allFiles});status.textContent="Đã chuyển ảnh sang ứng dụng chia sẻ."}catch(e){if(e.name!=="AbortError")status.textContent="Máy không chia sẻ được nhiều ảnh. Dùng Tải tất cả ảnh rời hoặc tải từng ảnh."}
+        }));
+      }
+      actions.append(button("pm-btn pm-download","Tải tất cả ảnh rời ("+files.length+")",()=>{
+        for(const x of files)triggerFile(x.file,x.name);
+        status.textContent="Đã gửi yêu cầu tải "+files.length+" ảnh riêng lẻ. Nếu bị chặn, cho phép tải nhiều file hoặc bấm từng ảnh bên dưới.";
+      }));
+      actions.append(button("pm-btn pm-ghost","Tải ZIP (tùy chọn)",()=>{
+        const entries=files.map(x=>({name:x.name,data:x.data}));if(fail.length)entries.push({name:"BAO-CAO.txt",data:new TextEncoder().encode(fail.join("\n")+"\n")});triggerFile(zipStored(entries),safeName(p.name||id)+"-anh.zip");
+      }),button("pm-btn pm-ghost","Đóng",closeBox));
+      actions.after(message);
+      for(const [i,x] of files.entries()){
+        const row=el("div","pm-file-row");row.append(imageNode(x.url,"Ảnh "+(i+1)),el("span",null,x.name),button("pm-btn pm-ghost","Tải ảnh",()=>triggerFile(x.file,x.name)));filesList.append(row);
+      }
+    }catch(e){status.textContent="Không tải được ảnh: "+e.message;status.classList.add("pm-price-error")}
+    finally{downloads.delete(id);btn.disabled=false;btn.textContent=old;const cardBtn=[...(get("pmGrid")?.querySelectorAll(".pm-product")||[])].find(x=>x.dataset.productId===id)?.querySelector(".pm-download");if(cardBtn){cardBtn.disabled=false;cardBtn.textContent="Tải ảnh ("+p.images.length+")"}}
   }
   window.amoInventoryProductsView=show;
 })();
