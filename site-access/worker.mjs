@@ -28,7 +28,7 @@ const safeReturn = s => typeof s==="string"&&s.startsWith("/")&&!s.startsWith("/
 const esc = s => String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function page(next,message="",status=200) {
   const html='<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>AMO NGUYỄN | Truy cập website</title><style>*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#0d0c0a;color:#efe6cf;font:16px system-ui,sans-serif;padding:20px}.card{width:min(100%,420px);border:1px solid #67532e;padding:32px;border-radius:18px;background:#17140e;box-shadow:0 24px 60px #0008}h1{color:#e4bd63;letter-spacing:.09em;font-size:25px;margin:8px 0;text-align:center}p{color:#c1b69f;text-align:center;line-height:1.5}label{display:block;font-size:13px;margin:24px 0 7px}input,button{width:100%;font:inherit;padding:13px;border-radius:8px}input{background:#0d0c0a;color:#fff;border:1px solid #80672f}button{margin-top:16px;background:#d5a83f;border:0;color:#17140e;font-weight:700;cursor:pointer}.msg{color:#ffcd8f}a{color:#9f9074;font-size:12px;text-decoration:none}.foot{text-align:center;margin-top:22px}</style></head><body><main class="card"><h1>AMO NGUYỄN</h1><p>Vui lòng nhập mật khẩu để truy cập website.</p>'+(message?'<p class="msg" role="alert">'+esc(message)+'</p>':'')+'<form method="post" action="/_hc_access/unlock"><input type="hidden" name="next" value="'+esc(safeReturn(next))+'"><label for="pw">Mật khẩu truy cập</label><input id="pw" name="password" type="password" autocomplete="current-password" maxlength="128" required autofocus><button type="submit">TRUY CẬP WEBSITE</button></form><div class="foot"><a href="/shop-admin.html">Quản trị cửa hàng</a></div></main></body></html>';
-  return new Response(html,{status,headers:{...noCache,"content-type":"text/html; charset=utf-8","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","referrer-policy":"no-referrer"}});
+  return new Response(html,{status,headers:{...noCache,"content-type":"text/html; charset=utf-8","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'","referrer-policy":"same-origin"}});
 }
 function tokenFrom(req) {const m=(req.headers.get("cookie")||"").match(/(?:^|;\s*)__Host-amo_access=([a-f0-9]{64})(?:;|$)/);return m?m[1]:"";}
 function setCookie(token) {return COOKIE+"="+token+"; Path=/; Max-Age="+SESSION_SECS+"; Secure; HttpOnly; SameSite=Lax";}
@@ -43,6 +43,14 @@ async function owner(req, fetcher=fetch) {
   }catch{return false}
 }
 function sameOrigin(req) {return req.headers.get("origin")===new URL(req.url).origin}
+// Privacy settings can suppress Origin on browser form navigation. Accept only
+// explicit same-origin document navigations; keep admin mutations strict.
+function visitorFormOrigin(req) {
+  if(sameOrigin(req))return true;
+  const origin=req.headers.get("origin");
+  return (origin===null||origin==="null")&&req.headers.get("sec-fetch-site")==="same-origin"&&
+    req.headers.get("sec-fetch-mode")==="navigate"&&req.headers.get("sec-fetch-dest")==="document";
+}
 async function smallJson(req) {const raw=await req.text(); if(raw.length>4096)throw Error("Yêu cầu quá lớn."); return JSON.parse(raw)}
 function privatePath(p) {return p.startsWith("/site-access/")||p.startsWith("/.git")||p.startsWith("/.github")||p==="/site-access"||p==="/README.md"}
 function stub(env) {return env.ACCESS.get(env.ACCESS.idFromName("amo"));}
@@ -63,8 +71,9 @@ export default {
       }catch(e){return error(e.message)}
     }
     if(p==="/_hc_access/unlock"){
+      if(req.method==="GET")return new Response(null,{status:303,headers:{...noCache,location:"/"}});
       if(req.method!=="POST")return new Response("Method not allowed",{status:405,headers:noCache});
-      if(!sameOrigin(req))return error("Nguồn yêu cầu không hợp lệ.",403);
+      if(!visitorFormOrigin(req))return page("/","Không xác thực được nguồn truy cập. Vui lòng nhập lại mật khẩu tại trang này.",403);
       try{
         const raw=await req.text();if(raw.length>4096)return page("/","Yêu cầu không hợp lệ.",400);
         const input=new URLSearchParams(raw),next=safeReturn(input.get("next")),password=input.get("password");
